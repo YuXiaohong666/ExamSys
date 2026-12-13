@@ -7,6 +7,9 @@ const pool = mysql.createPool({
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
     connectionLimit: 5,
+    allowPublicKeyRetrieval: ["127.0.0.1", "localhost", "::1"].includes(
+        process.env.DB_HOST,
+    ),
 });
 
 module.exports = pool;

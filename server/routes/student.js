@@ -1,6 +1,12 @@
 var express = require("express");
 const bcrypt = require("bcryptjs");
 const { findByAccount } = require("../repositories/studentRepository");
+const {
+    listForStudent,
+    startOrGetAttempt,
+    listQuestionsForExam,
+} = require("../repositories/examRepository");
+const { setTimeout: delay } = require("node:timers/promises");
 var router = express.Router();
 
 /* GET users listing. */
@@ -69,6 +75,62 @@ router.get("/me", (req, res) => {
     }
 
     return res.json(student);
+});
+
+router.get("/exams", async (req, res, next) => {
+    const student = req.session.student;
+
+    if (!student) {
+        return res.status(401).json({ message: "请先登录" });
+    }
+
+    try {
+        const exams = await listForStudent(student.id);
+
+        await delay(2000);
+
+        return res.json({ exams });
+    } catch (error) {
+        return next(error);
+    }
+});
+
+router.post("/exams/:examId/start", async (req, res, next) => {
+    const student = req.session.student;
+    if (!student) {
+        return res.status(401).json({ message: "请先登录" });
+    }
+
+    const examId = Number(req.params.examId);
+    if (!Number.isSafeInteger(examId) || examId <= 0) {
+        return res.status(400).json({ message: "考试ID无效" });
+    }
+
+    try {
+        const attempt = await startOrGetAttempt(examId, student.id);
+
+        if (!attempt) {
+            return res.status(409).json({ message: "该考试当前无法开始" });
+        }
+
+        if (attempt.status === "submitted") {
+            return res.status(409).json({ message: "你已交卷" });
+        }
+
+        if (attempt.expired) {
+            return res.status(409).json({ message: "答题时间已截止" });
+        }
+
+        const questions = await listQuestionsForExam(examId);
+
+        return res.json({
+            attemptId: attempt.id,
+            deadlineAt: attempt.deadlineAt,
+            questions,
+        });
+    } catch (error) {
+        next(error);
+    }
 });
 
 module.exports = router;

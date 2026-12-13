@@ -1,4 +1,5 @@
 import ExamListView from '@/views/ExamList.vue';
+import ExamTaking from '@/views/ExamTaking.vue';
 import Registry from '@/views/registry.vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import LoginView from '../views/Login.vue';
@@ -11,6 +12,7 @@ const routes = [
         path: '/registry',
         component: Registry,
     },
+    { path: '/exams/:examId/taking', name: 'ExamTaking', component: ExamTaking },
 ];
 
 const router = createRouter({
