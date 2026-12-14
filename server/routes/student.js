@@ -7,6 +7,7 @@ const {
     listQuestionsForExam,
 } = require("../repositories/examRepository");
 const { setTimeout: delay } = require("node:timers/promises");
+const { saveAnswers } = require("../repositories/answerRepository");
 var router = express.Router();
 
 /* GET users listing. */
@@ -130,6 +131,47 @@ router.post("/exams/:examId/start", async (req, res, next) => {
         });
     } catch (error) {
         next(error);
+    }
+});
+
+router.patch("/attempts/:attemptId/answers", async (req, res, next) => {
+    const student = req.session.student;
+
+    // 校验登录状态
+    if (!student) {
+        return res.status(401).json({
+            message: "请先登录",
+        });
+    }
+
+    // 获取答卷ID
+    const attemptId = Number(req.params.attemptId);
+
+    if (!Number.isSafeInteger(attemptId) || attemptId < 0) {
+        return res.status(400).json({
+            message: "答卷ID无效",
+        });
+    }
+
+    // 获取考生答案
+    const { answers } = req.body ?? {};
+
+    try {
+        const result = await saveAnswers(attemptId, student.id, answers);
+
+        return res.status(200).json(result);
+    } catch (error) {
+        if (error.expose && error.status >= 400 && error.status < 500) {
+            return res.status(error.status).json({
+                message: error.message,
+            });
+        }
+
+        console.error("保存答案失败", error);
+
+        return res.status(500).json({
+            message: "服务器内部错误",
+        });
     }
 });
 
