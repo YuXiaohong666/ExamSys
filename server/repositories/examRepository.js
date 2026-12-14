@@ -14,12 +14,11 @@ async function listForStudent(studentId) {
             a.deadline_at AS deadlineAt,
             a.submitted_at AS submittedAt,
 
+            -- 考试状态
             CASE
-                -- 已成功交卷
                 WHEN a.status = 'submitted'
                     THEN 'submitted'
 
-                -- 已开考，但超过交卷宽限期
                 WHEN a.id IS NOT NULL
                     AND NOW() >= DATE_ADD(
                         a.deadline_at,
@@ -27,26 +26,37 @@ async function listForStudent(studentId) {
                     )
                     THEN 'unsubmitted'
 
-                -- 答题时间截止，仍在交卷宽限期内
                 WHEN a.id IS NOT NULL
                     AND NOW() >= a.deadline_at
                     THEN 'pending_submit'
 
-                -- 正在答题
                 WHEN a.id IS NOT NULL
                     THEN 'in_progress'
 
-                -- 考试尚未开始
                 WHEN NOW() < e.starts_at
                     THEN 'upcoming'
 
-                -- 考试结束且没有参加考试
                 WHEN NOW() >= e.ends_at
                     THEN 'absent'
 
-                -- 可以开始考试
                 ELSE 'open'
-            END AS status
+            END AS status,
+
+            -- 成绩状态
+            CASE
+                WHEN a.id IS NULL OR a.status <> 'submitted'
+                    THEN NULL
+
+                WHEN COUNT(eq.question_id) = 0
+                    OR COUNT(ea.score) < COUNT(eq.question_id)
+                    THEN 'pending_grading'
+
+                WHEN e.results_published_at IS NULL
+                    OR e.results_published_at > NOW()
+                    THEN 'pending_publish'
+
+                ELSE 'published'
+            END AS resultStatus
 
         FROM exam_students AS es
 
@@ -57,8 +67,27 @@ async function listForStudent(studentId) {
             ON a.exam_id = e.id
             AND a.student_id = es.student_id
 
+        LEFT JOIN exam_questions AS eq
+            ON eq.exam_id = e.id
+
+        LEFT JOIN exam_answers AS ea
+            ON ea.attempt_id = a.id
+            AND ea.question_id = eq.question_id
+
         WHERE es.student_id = ?
             AND e.published_at <= NOW()
+
+        GROUP BY
+            e.id,
+            e.title,
+            e.starts_at,
+            e.ends_at,
+            e.duration_minutes,
+            e.results_published_at,
+            a.id,
+            a.deadline_at,
+            a.submitted_at,
+            a.status
 
         ORDER BY e.starts_at DESC, e.id DESC`,
         [graceMinutes, studentId],

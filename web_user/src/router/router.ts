@@ -69,6 +69,11 @@ const routes: RouteRecordRaw[] = [
             }
         },
     },
+    {
+        path: '/exams/:examId/result',
+        name: 'ExamResult',
+        component: () => import('@/views/ExamResult.vue'),
+    },
 ];
 
 const router = createRouter({
@@ -82,9 +87,13 @@ router.beforeEach(async (to) => {
     try {
         const response = await fetch('/api/student/me');
         isLoggedIn = response.ok;
-        if (isLoggedIn && to.name === 'ExamTaking') {
+        if (isLoggedIn && (to.name === 'ExamTaking' || to.name === 'ExamResult')) {
             const { name, account } = await response.json();
-            getUserInfo.value = { name, account };
+
+            getUserInfo.value = {
+                name,
+                account,
+            };
         }
     } catch (error) {
         console.error('检查登录状态失败', error);

@@ -7,8 +7,8 @@ const {
     listQuestionsForExam,
     getAttemptByExamId,
 } = require("../repositories/examRepository");
-const { setTimeout: delay } = require("node:timers/promises");
 const { submitAttempt } = require("../repositories/answerRepository");
+const { getResultForStudent } = require("../repositories/resultRepository");
 var router = express.Router();
 
 /* GET users listing. */
@@ -88,8 +88,6 @@ router.get("/exams", async (req, res, next) => {
 
     try {
         const exams = await listForStudent(student.id);
-
-        // await delay(2000);
 
         return res.json({ exams });
     } catch (error) {
@@ -253,6 +251,64 @@ router.get("/exams/:examId/attempt", async (req, res, next) => {
         });
     } catch (error) {
         next(error);
+    }
+});
+
+router.get("/exams/:examId/result", async (req, res) => {
+    // 禁止浏览器缓存成绩
+    res.set("Cache-Control", "no-store");
+
+    const student = req.session.student;
+
+    // 校验登录状态
+    if (!student) {
+        return res.status(401).json({
+            message: "请先登录",
+        });
+    }
+
+    // 获取考试ID
+    const examId = Number(req.params.examId);
+
+    // 校验考试ID
+    if (!Number.isSafeInteger(examId) || examId <= 0) {
+        return res.status(400).json({
+            message: "考试ID无效",
+        });
+    }
+
+    try {
+        // 查询当前考生的考试成绩
+        const result = await getResultForStudent(examId, student.id);
+
+        // 校验考试归属
+        if (!result) {
+            return res.status(404).json({
+                message: "考试不存在或无权访问",
+            });
+        }
+
+        // 校验是否已经交卷
+        if (result.resultStatus === "absent") {
+            return res.status(409).json({
+                message: "本场考试缺考，无可查询的成绩",
+            });
+        }
+
+        if (result.resultStatus === "not_submitted") {
+            return res.status(409).json({
+                message: "尚未提交答卷，无法查询成绩",
+            });
+        }
+
+        // 返回成绩查询结果
+        return res.status(200).json(result);
+    } catch (error) {
+        console.error("查询考试成绩失败", error);
+
+        return res.status(500).json({
+            message: "服务器内部错误",
+        });
     }
 });
 

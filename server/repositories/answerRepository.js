@@ -1,5 +1,6 @@
 const pool = require("../db/db.js");
 const createError = require("http-errors");
+const { gradeAnswer } = require("../services/gradingService.js");
 
 async function findAttemptForUpdate(connection, attemptId, studentId) {
     const [rows] = await connection.execute(
@@ -41,7 +42,7 @@ async function submitAttempt(attemptId, student_id, answers) {
             throw createError(404, "答卷不存在或无权访问");
         }
 
-        // 校验交卷转态
+        // 校验交卷状态
         if (attempt.status === "submitted") {
             await connection.commit();
 
@@ -80,34 +81,38 @@ async function submitAttempt(attemptId, student_id, answers) {
                 throw createError(400, `题目 ${questionId} 不属于本场考试`);
             }
 
+            // 校验考生答案格式
             if (!validateAnswer(question, answer)) {
                 throw createError(400, `题目 ${questionId} 的答案格式错误`);
             }
 
+            // 自动判分
+            const score = gradeAnswer(question, answer);
+
+            // 将答案和得分存入数组
             answerList.push([
                 attemptId,
                 question.id,
                 answer === null ? null : JSON.stringify(answer),
+                score,
             ]);
         }
 
         if (answerList.length === 0) {
             throw createError(400, "没有需要保存的答案");
         }
-        // TODO 批量保存考生答案
-        const placeholders = answerList.map(() => "(?,?,?)").join(", ");
+        // 构建批量插入占位符
+        const placeholders = answerList.map(() => "(?,?,?,?)").join(", ");
 
-        const sql = `INSERT INTO exam_answers (
-            attempt_id,
-            question_id,
-            answer
-        )
-            VALUES ${placeholders}
-            AS new_answers
+        // 批量保存考生答案及得分
+        const sql = `
+            INSERT INTO exam_answers (attempt_id, question_id, answer, score)
+            VALUES ${placeholders} AS new_answers
             ON DUPLICATE KEY UPDATE
-                answer = new_answers.answer`;
+                answer = new_answers.answer,
+                score = new_answers.score`;
 
-        // 批量保存考生答案
+        // 执行批量插入
         await connection.execute(sql, answerList.flat());
 
         // 更新答卷状态
@@ -136,13 +141,15 @@ async function submitAttempt(attemptId, student_id, answers) {
     }
 }
 
-// 校验考生提交的题目确实属于该场考试
+// 查询考试题目及判分所需数据
 async function getExamQuestions(connection, examId) {
     const [rows] = await connection.execute(
         `SELECT
             q.id,
             q.type,
-            q.options
+            q.options,
+            q.correct_answer AS correctAnswer,
+            eq.points
         FROM exam_questions AS eq
         JOIN questions AS q ON eq.question_id = q.id
         WHERE eq.exam_id = ?`,

@@ -2,7 +2,9 @@
     <div class="exam-page">
         <header class="topbar">
             <div class="wrap nav">
-                <div class="brand"><el-icon><Reading /></el-icon>ExamSys</div>
+                <div class="brand">
+                    <el-icon><Reading /></el-icon>ExamSys
+                </div>
                 <div class="account">
                     <el-icon><User /></el-icon>
                     <span>{{ studentName || '考生' }}</span>
@@ -24,10 +26,20 @@
                         <rect x="121" y="34" width="110" height="145" rx="10" fill="#9bbcff" />
                         <rect x="113" y="28" width="110" height="145" rx="10" fill="#f7faff" />
                         <rect x="141" y="21" width="54" height="17" rx="6" fill="#aecaff" />
-                        <path d="M135 58h63M158 81h39M158 105h39M158 129h26"
-                            fill="none" stroke="#b9cffc" stroke-width="6" stroke-linecap="round" />
-                        <path d="M132 80l5 5 9-11M132 104l5 5 9-11M132 128l5 5 9-11"
-                            fill="none" stroke="#386ee2" stroke-width="4" stroke-linecap="round" />
+                        <path
+                            d="M135 58h63M158 81h39M158 105h39M158 129h26"
+                            fill="none"
+                            stroke="#b9cffc"
+                            stroke-width="6"
+                            stroke-linecap="round"
+                        />
+                        <path
+                            d="M132 80l5 5 9-11M132 104l5 5 9-11M132 128l5 5 9-11"
+                            fill="none"
+                            stroke="#386ee2"
+                            stroke-width="4"
+                            stroke-linecap="round"
+                        />
                     </g>
                     <g transform="rotate(37 226 92)">
                         <rect x="218" y="35" width="16" height="92" rx="4" fill="#ffd385" />
@@ -39,8 +51,12 @@
 
             <div class="toolbar">
                 <div class="filters" role="group" aria-label="筛选考试">
-                    <button v-for="option in filters" :key="option.value"
-                        :aria-pressed="filter === option.value" @click="filter = option.value">
+                    <button
+                        v-for="option in filters"
+                        :key="option.value"
+                        :aria-pressed="filter === option.value"
+                        @click="filter = option.value"
+                    >
                         {{ option.label }}
                     </button>
                 </div>
@@ -53,20 +69,41 @@
             <el-empty v-else-if="errorMessage" class="panel" :description="errorMessage">
                 <el-button type="primary" @click="loadExams">重新加载</el-button>
             </el-empty>
-            <el-empty v-else-if="!visibleExams.length" class="panel"
-                :description="exams.length ? '该分类下暂无考试' : '暂无考试安排'" />
+            <el-empty
+                v-else-if="!visibleExams.length"
+                class="panel"
+                :description="exams.length ? '该分类下暂无考试' : '暂无考试安排'"
+            />
             <ul v-else class="list">
                 <li v-for="exam in visibleExams" :key="exam.id" class="panel exam">
                     <div class="details">
                         <div class="title">
                             <h2>{{ exam.title }}</h2>
+
+                            <!-- 考试状态 -->
                             <el-tag :type="examStatusMap[exam.status].type" round effect="light">
                                 {{ examStatusMap[exam.status].label }}
                             </el-tag>
+
+                            <!-- 成绩状态 -->
+                            <el-tag
+                                v-if="exam.status === 'submitted' && exam.resultStatus"
+                                :type="resultStatusMap[exam.resultStatus].type"
+                                round
+                                effect="light"
+                            >
+                                {{ resultStatusMap[exam.resultStatus].label }}
+                            </el-tag>
                         </div>
                         <div class="meta">
-                            <span><el-icon><Clock /></el-icon>答题时长 {{ exam.durationMinutes }} 分钟</span>
-                            <span v-if="exam.status === 'in_progress' && exam.deadlineAt" class="urgent">
+                            <span
+                                ><el-icon><Clock /></el-icon>答题时长
+                                {{ exam.durationMinutes }} 分钟</span
+                            >
+                            <span
+                                v-if="exam.status === 'in_progress' && exam.deadlineAt"
+                                class="urgent"
+                            >
                                 答题截止 {{ formatDateTime(exam.deadlineAt) }}
                             </span>
                             <span v-if="exam.status === 'submitted' && exam.submittedAt">
@@ -74,19 +111,40 @@
                             </span>
                         </div>
                         <div class="dates">
-                            <span><el-icon><Calendar /></el-icon>开放时间</span>
+                            <span
+                                ><el-icon><Calendar /></el-icon>开放时间</span
+                            >
                             <div class="range">
-                                <time :datetime="exam.startsAt">{{ formatDateTime(exam.startsAt) }}</time>
+                                <time :datetime="exam.startsAt">{{
+                                    formatDateTime(exam.startsAt)
+                                }}</time>
                                 <span>至</span>
-                                <time :datetime="exam.endsAt">{{ formatDateTime(exam.endsAt) }}</time>
+                                <time :datetime="exam.endsAt">{{
+                                    formatDateTime(exam.endsAt)
+                                }}</time>
                             </div>
                         </div>
                     </div>
-                    <el-button v-if="!examStatusMap[exam.status].disabled" class="action"
-                        size="large" :type="examStatusMap[exam.status].type"
-                        @click="handleExamAction(exam)">
+                    <el-button
+                        v-if="!examStatusMap[exam.status].disabled"
+                        class="action"
+                        size="large"
+                        :type="examStatusMap[exam.status].type"
+                        @click="handleExamAction(exam)"
+                    >
                         {{ examStatusMap[exam.status].text }}
                         <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+                    </el-button>
+                    <!-- 查看成绩 -->
+                    <el-button
+                        v-else-if="exam.status === 'submitted' && exam.resultStatus === 'published'"
+                        class="action"
+                        size="large"
+                        type="success"
+                        @click="viewResult(exam.id)"
+                    >
+                        查看成绩
+                        <el-icon class="el-icon--right"><DataAnalysis /></el-icon>
                     </el-button>
                 </li>
             </ul>
@@ -114,6 +172,9 @@ type ExamStatus =
     | 'unsubmitted'
     | 'absent';
 
+// 成绩状态
+type ResultStatus = 'pending_grading' | 'pending_publish' | 'published';
+
 // 考试信息
 type Exam = {
     id: number;
@@ -125,6 +186,7 @@ type Exam = {
     deadlineAt: string | null;
     submittedAt: string | null;
     status: ExamStatus;
+    resultStatus: ResultStatus | null;
 };
 
 // 考试状态对应的按钮配置
@@ -173,6 +235,22 @@ const examStatusMap = {
     },
 } as const;
 
+// 成绩状态对应的标签配置
+const resultStatusMap = {
+    pending_grading: {
+        label: '等待阅卷',
+        type: 'warning',
+    },
+    pending_publish: {
+        label: '成绩待发布',
+        type: 'info',
+    },
+    published: {
+        label: '成绩已发布',
+        type: 'success',
+    },
+} as const;
+
 const exams = ref<Exam[]>([]);
 const filters = [
     { value: 'all', label: '全部' },
@@ -182,22 +260,24 @@ const filters = [
 ] as const;
 
 const filter = ref<(typeof filters)[number]['value']>('all');
-const actionableCount = computed(() =>
-    exams.value.filter(exam => !examStatusMap[exam.status].disabled).length,
+const actionableCount = computed(
+    () => exams.value.filter((exam) => !examStatusMap[exam.status].disabled).length
 );
 
-const visibleExams = computed(() => exams.value.filter(exam => {
-    switch (filter.value) {
-        case 'actionable':
-            return !examStatusMap[exam.status].disabled;
-        case 'upcoming':
-            return exam.status === 'upcoming';
-        case 'finished':
-            return ['submitted', 'unsubmitted', 'absent'].includes(exam.status);
-        default:
-            return true;
-    }
-}));
+const visibleExams = computed(() =>
+    exams.value.filter((exam) => {
+        switch (filter.value) {
+            case 'actionable':
+                return !examStatusMap[exam.status].disabled;
+            case 'upcoming':
+                return exam.status === 'upcoming';
+            case 'finished':
+                return ['submitted', 'unsubmitted', 'absent'].includes(exam.status);
+            default:
+                return true;
+        }
+    })
+);
 
 const loading = ref(true);
 const errorMessage = ref('');
@@ -310,6 +390,16 @@ function handleExamAction(exam: Exam) {
     }
 }
 
+// 查看考试成绩
+function viewResult(examId: number) {
+    void router.push({
+        name: 'ExamResult',
+        params: {
+            examId,
+        },
+    });
+}
+
 // 格式化日期时间
 function formatDateTime(dateStr: string) {
     const date = new Date(dateStr);
@@ -360,24 +450,56 @@ function formatDateTime(dateStr: string) {
     border-bottom: 1px solid #e3e9f2;
 }
 
-.nav, .brand, .account, .toolbar, .filters, .exam, .title, .meta, .dates, .range,
-.meta span, .dates > span {
+.nav,
+.brand,
+.account,
+.toolbar,
+.filters,
+.exam,
+.title,
+.meta,
+.dates,
+.range,
+.meta span,
+.dates > span {
     display: flex;
     align-items: center;
     gap: 10px;
 }
 
-.nav, .toolbar, .exam {
+.nav,
+.toolbar,
+.exam {
     justify-content: space-between;
 }
 
-.nav { height: 68px; }
-.brand { color: #244ba9; font-size: 21px; font-weight: 750; }
-.brand .el-icon { font-size: 26px; }
-.account { font-size: 14px; min-width: 0; }
-.account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account .el-button { border-left: 1px solid #dce3ed; border-radius: 0; }
-.content { padding: 30px 0 60px; }
+.nav {
+    height: 68px;
+}
+.brand {
+    color: #244ba9;
+    font-size: 21px;
+    font-weight: 750;
+}
+.brand .el-icon {
+    font-size: 26px;
+}
+.account {
+    font-size: 14px;
+    min-width: 0;
+}
+.account span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.account .el-button {
+    border-left: 1px solid #dce3ed;
+    border-radius: 0;
+}
+.content {
+    padding: 30px 0 60px;
+}
 
 .hero {
     position: relative;
@@ -388,16 +510,29 @@ function formatDateTime(dateStr: string) {
     color: white;
 }
 
-.hero h1 { font-size: 30px; font-weight: 700; }
-.hero p { margin-top: 6px; color: #eef4ff; }
-.art { position: absolute; height: 100%; bottom: 0; right: 4%; }
+.hero h1 {
+    font-size: 30px;
+    font-weight: 700;
+}
+.hero p {
+    margin-top: 6px;
+    color: #eef4ff;
+}
+.art {
+    position: absolute;
+    height: 100%;
+    bottom: 0;
+    right: 4%;
+}
 
 .toolbar {
     margin: 22px 0 18px;
     border-bottom: 1px solid #dbe3ee;
 }
 
-.filters { gap: 26px; }
+.filters {
+    gap: 26px;
+}
 .filters button {
     cursor: pointer;
     color: #57677f;
@@ -408,13 +543,21 @@ function formatDateTime(dateStr: string) {
     font: inherit;
 }
 
-.filters button:hover, .filters button[aria-pressed="true"] {
+.filters button:hover,
+.filters button[aria-pressed='true'] {
     color: #2453c7;
     border-color: currentColor;
 }
 
-.toolbar .el-icon { margin-right: 5px; }
-.list { list-style: none; padding: 0; display: grid; gap: 16px; }
+.toolbar .el-icon {
+    margin-right: 5px;
+}
+.list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 16px;
+}
 
 .panel {
     background: white;
@@ -424,36 +567,110 @@ function formatDateTime(dateStr: string) {
     box-shadow: 0 3px 12px #24407507;
 }
 
-.details { min-width: 0; }
-.title, .meta, .dates, .range { flex-wrap: wrap; }
-.title h2 { font-size: 19px; font-weight: 650; overflow-wrap: anywhere; }
-.meta, .dates { margin-top: 10px; color: #53637a; font-size: 14px; }
-.meta { column-gap: 22px; }
-.meta .urgent { color: #994c07; font-weight: 600; }
-.meta .el-icon, .dates .el-icon { color: #6480a8; font-size: 16px; }
-.range { font-variant-numeric: tabular-nums; gap: 8px; }
-.range span { color: #76869e; }
-.action { min-width: 128px; border-radius: 9px; }
+.details {
+    min-width: 0;
+}
+.title,
+.meta,
+.dates,
+.range {
+    flex-wrap: wrap;
+}
+.title h2 {
+    font-size: 19px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+.meta,
+.dates {
+    margin-top: 10px;
+    color: #53637a;
+    font-size: 14px;
+}
+.meta {
+    column-gap: 22px;
+}
+.meta .urgent {
+    color: #994c07;
+    font-weight: 600;
+}
+.meta .el-icon,
+.dates .el-icon {
+    color: #6480a8;
+    font-size: 16px;
+}
+.range {
+    font-variant-numeric: tabular-nums;
+    gap: 8px;
+}
+.range span {
+    color: #76869e;
+}
+.action {
+    min-width: 128px;
+    border-radius: 9px;
+}
 
 @media (max-width: 800px) {
-    .exam { flex-direction: column; align-items: stretch; gap: 18px; }
-    .action { align-self: flex-start; }
+    .exam {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 18px;
+    }
+    .action {
+        align-self: flex-start;
+    }
 }
 
 @media (max-width: 600px) {
-    .nav { height: 58px; }
-    .brand { font-size: 18px; gap: 5px; }
-    .content { padding-top: 16px; }
-    .hero { padding: 22px 18px; }
-    .hero h1 { font-size: 24px; }
-    .hero p { font-size: 13px; }
-    .art { width: 36%; height: auto; right: 0; }
-    .toolbar { margin: 12px 0; }
-    .filters { gap: 12px; font-size: 14px; }
-    .panel { padding: 18px; }
-    .title h2 { font-size: 17px; }
-    .dates, .range { align-items: flex-start; flex-direction: column; gap: 3px; }
-    .range { padding-left: 26px; }
-    .action { width: 100%; }
+    .nav {
+        height: 58px;
+    }
+    .brand {
+        font-size: 18px;
+        gap: 5px;
+    }
+    .content {
+        padding-top: 16px;
+    }
+    .hero {
+        padding: 22px 18px;
+    }
+    .hero h1 {
+        font-size: 24px;
+    }
+    .hero p {
+        font-size: 13px;
+    }
+    .art {
+        width: 36%;
+        height: auto;
+        right: 0;
+    }
+    .toolbar {
+        margin: 12px 0;
+    }
+    .filters {
+        gap: 12px;
+        font-size: 14px;
+    }
+    .panel {
+        padding: 18px;
+    }
+    .title h2 {
+        font-size: 17px;
+    }
+    .dates,
+    .range {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 3px;
+    }
+    .range {
+        padding-left: 26px;
+    }
+    .action {
+        width: 100%;
+    }
 }
 </style>
