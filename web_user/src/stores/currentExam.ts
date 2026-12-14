@@ -13,5 +13,7 @@ export const currentExamQuestions = ref<{
     examId: number;
     attemptId: number;
     deadlineAt: string;
+    submitDeadlineAt: string;
+    submitOnly: boolean;
     questions: ExamQuestion[];
 } | null>(null);

@@ -9,18 +9,20 @@ async function findAttemptForUpdate(connection, attemptId, studentId) {
             student_id AS studentId,
             status,
             deadline_at AS deadlineAt,
-            NOW() >= deadline_at AS expired
+            NOW() >= deadline_at AS expired,
+            DATE_ADD(deadline_at, INTERVAL ? MINUTE) AS submitDeadlineAt,
+            NOW() >= DATE_ADD(deadline_at, INTERVAL ? MINUTE) AS submitExpired
         FROM exam_attempts
         WHERE id = ?
           AND student_id = ?
         FOR UPDATE`,
-        [attemptId, studentId],
+        [graceMinutes, graceMinutes, attemptId, studentId],
     );
 
     return rows[0] ?? null;
 }
 
-async function saveAnswers(attemptId, student_id, answers) {
+async function submitAttempt(attemptId, student_id, answers) {
     const connection = await pool.getConnection();
 
     try {
@@ -41,11 +43,17 @@ async function saveAnswers(attemptId, student_id, answers) {
 
         // 校验交卷转态
         if (attempt.status === "submitted") {
-            throw createError(409, "试卷已经提交");
+            await connection.commit();
+
+            return {
+                attemptId,
+                status: "submitted",
+                message: "试卷已提交",
+            };
         }
 
         // 校验截止时间
-        if (attempt.expired) {
+        if (attempt.submitExpired) {
             throw createError(409, "考试时间已经截止");
         }
 
@@ -55,6 +63,11 @@ async function saveAnswers(attemptId, student_id, answers) {
         }
 
         const questions = await getExamQuestions(connection, attempt.examId);
+
+        // 校验收到的答卷是否完整
+        if (Object.keys(answers).length !== questions.length) {
+            throw createError(400, "提交的题目数据不完整");
+        }
 
         const answerList = [];
 
@@ -94,12 +107,24 @@ async function saveAnswers(attemptId, student_id, answers) {
             ON DUPLICATE KEY UPDATE
                 answer = new_answers.answer`;
 
+        // 批量保存考生答案
         await connection.execute(sql, answerList.flat());
+
+        // 更新答卷状态
+        const affectedRows = await markAttemptSubmitted(connection, attemptId);
+
+        // 判断是否成功更新
+        if (affectedRows !== 1) {
+            throw createError(409, "交卷失败，考试已截止或已交卷");
+        }
+
         // 提交事务
         await connection.commit();
+
         return {
-            saveCount: answerList.length,
-            message: "答案保存成功",
+            attemptId,
+            status: "submitted",
+            message: "交卷成功",
         };
     } catch (error) {
         // 回滚事务
@@ -155,4 +180,21 @@ function validateAnswer(question, answer) {
     }
 }
 
-module.exports = { saveAnswers };
+// 更新交卷状态
+async function markAttemptSubmitted(connection, attemptId) {
+    const [result] = await connection.execute(
+        `UPDATE exam_attempts
+         SET
+            status = 'submitted',
+            submitted_at = NOW()
+         WHERE id = ?
+            AND status = 'in_progress'
+            AND NOW() < DATE_ADD(deadline_at, INTERVAL ? MINUTE)`,
+        [attemptId, graceMinutes],
+    );
+
+    return result.affectedRows;
+}
+
+const graceMinutes = Number(process.env.EXAM_SUBMIT_GRACE_MINUTES ?? 10);
+module.exports = { submitAttempt };

@@ -5,9 +5,10 @@ const {
     listForStudent,
     startOrGetAttempt,
     listQuestionsForExam,
+    getAttemptByExamId,
 } = require("../repositories/examRepository");
 const { setTimeout: delay } = require("node:timers/promises");
-const { saveAnswers } = require("../repositories/answerRepository");
+const { submitAttempt } = require("../repositories/answerRepository");
 var router = express.Router();
 
 /* GET users listing. */
@@ -88,7 +89,7 @@ router.get("/exams", async (req, res, next) => {
     try {
         const exams = await listForStudent(student.id);
 
-        await delay(2000);
+        // await delay(2000);
 
         return res.json({ exams });
     } catch (error) {
@@ -127,6 +128,7 @@ router.post("/exams/:examId/start", async (req, res, next) => {
         return res.json({
             attemptId: attempt.id,
             deadlineAt: attempt.deadlineAt,
+            submitDeadlineAt: attempt.submitDeadlineAt,
             questions,
         });
     } catch (error) {
@@ -134,7 +136,8 @@ router.post("/exams/:examId/start", async (req, res, next) => {
     }
 });
 
-router.patch("/attempts/:attemptId/answers", async (req, res, next) => {
+// 正式提交答卷
+router.post("/attempts/:attemptId/submit", async (req, res) => {
     const student = req.session.student;
 
     // 校验登录状态
@@ -147,7 +150,8 @@ router.patch("/attempts/:attemptId/answers", async (req, res, next) => {
     // 获取答卷ID
     const attemptId = Number(req.params.attemptId);
 
-    if (!Number.isSafeInteger(attemptId) || attemptId < 0) {
+    // 校验答卷ID
+    if (!Number.isSafeInteger(attemptId) || attemptId <= 0) {
         return res.status(400).json({
             message: "答卷ID无效",
         });
@@ -157,21 +161,98 @@ router.patch("/attempts/:attemptId/answers", async (req, res, next) => {
     const { answers } = req.body ?? {};
 
     try {
-        const result = await saveAnswers(attemptId, student.id, answers);
+        // 执行交卷操作
+        const result = await submitAttempt(attemptId, student.id, answers);
 
         return res.status(200).json(result);
     } catch (error) {
+        // 处理业务异常
         if (error.expose && error.status >= 400 && error.status < 500) {
             return res.status(error.status).json({
                 message: error.message,
             });
         }
 
-        console.error("保存答案失败", error);
+        // 处理服务器内部异常
+        console.error("提交答卷失败", error);
 
         return res.status(500).json({
             message: "服务器内部错误",
         });
+    }
+});
+
+router.get("/exams/:examId/attempt", async (req, res, next) => {
+    // 它的作用是告诉浏览器不要缓存这次请求的响应，确保每次恢复答卷时都向服务器查询最新状态。
+    res.set("Cache-Control", "no-store");
+
+    // 校验登录状态
+    const student = req.session.student;
+
+    if (!student) {
+        return res.status(401).json({
+            message: "请先登录",
+        });
+    }
+
+    // 校验考试ID
+    const examId = Number(req.params.examId);
+
+    if (!Number.isSafeInteger(examId) || examId <= 0) {
+        return res.status(400).json({
+            message: "考试ID无效",
+        });
+    }
+
+    try {
+        // 查询已有考卷
+        const attempt = await getAttemptByExamId(examId, student.id);
+
+        if (!attempt) {
+            return res.status(404).json({
+                message: "未找到答卷，请先开始考试",
+            });
+        }
+
+        // 校验是否已经收卷
+        if (attempt.status === "submitted") {
+            return res.status(409).json({
+                message: "你已交卷",
+            });
+        }
+
+        // 校验是否超过交卷宽限期
+        if (attempt.submitExpired) {
+            return res.status(409).json({
+                message: "交卷时间已经截止",
+            });
+        }
+
+        // 已停止答题，但仍允许交卷
+        if (attempt.expired) {
+            return res.json({
+                examId,
+                attemptId: attempt.id,
+                deadlineAt: attempt.deadlineAt,
+                submitDeadlineAt: attempt.submitDeadlineAt,
+                submitOnly: true,
+                questions: [],
+            });
+        }
+
+        // 获取试题
+        const questions = await listQuestionsForExam(examId);
+
+        return res.json({
+            examId,
+            attemptId: attempt.id,
+            deadlineAt: attempt.deadlineAt,
+            submitDeadlineAt: attempt.submitDeadlineAt,
+            submitOnly: false,
+            questions,
+        });
+    } catch (error) {
+        next(error);
     }
 });
 

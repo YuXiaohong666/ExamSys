@@ -1,46 +1,96 @@
 <template>
-    <div class="page">
-        <el-page-header class="page-header">
-            <template #content>
-                <div class="flex items-center">
-                    <span class="text-large font-600 mr-3"> {{ studentName }} 您好！</span>
+    <div class="exam-page">
+        <header class="topbar">
+            <div class="wrap nav">
+                <div class="brand"><el-icon><Reading /></el-icon>ExamSys</div>
+                <div class="account">
+                    <el-icon><User /></el-icon>
+                    <span>{{ studentName || '考生' }}</span>
+                    <el-button text @click="logout">注销</el-button>
                 </div>
-            </template>
-            <template #extra>
-                <div class="flex items-center">
-                    <el-button @click="logout">注销</el-button>
-                </div>
-            </template>
-        </el-page-header>
-        <el-divider />
-        <div class="content" v-loading="loading">
-            <h1>当前考试</h1>
-            <p v-if="loading">正在加载考试</p>
+            </div>
+        </header>
 
-            <div v-else-if="errorMessage">
-                <p>{{ errorMessage }}</p>
-                <el-button @click="loadExams">重试</el-button>
+        <main class="wrap content">
+            <section class="hero">
+                <h1>我的考试</h1>
+                <p v-if="loading">正在获取考试安排…</p>
+                <p v-else-if="errorMessage">暂时无法获取考试安排</p>
+                <p v-else>共 {{ exams.length }} 场考试，{{ actionableCount }} 场待处理</p>
+                <svg class="art" viewBox="0 0 300 160" aria-hidden="true">
+                    <circle cx="166" cy="97" r="90" fill="#ffffff" opacity=".09" />
+                    <circle cx="166" cy="97" r="114" stroke="#fff" fill="none" opacity=".17" />
+                    <g transform="rotate(12 173 100)">
+                        <rect x="121" y="34" width="110" height="145" rx="10" fill="#9bbcff" />
+                        <rect x="113" y="28" width="110" height="145" rx="10" fill="#f7faff" />
+                        <rect x="141" y="21" width="54" height="17" rx="6" fill="#aecaff" />
+                        <path d="M135 58h63M158 81h39M158 105h39M158 129h26"
+                            fill="none" stroke="#b9cffc" stroke-width="6" stroke-linecap="round" />
+                        <path d="M132 80l5 5 9-11M132 104l5 5 9-11M132 128l5 5 9-11"
+                            fill="none" stroke="#386ee2" stroke-width="4" stroke-linecap="round" />
+                    </g>
+                    <g transform="rotate(37 226 92)">
+                        <rect x="218" y="35" width="16" height="92" rx="4" fill="#ffd385" />
+                        <path d="M218 127h16l-8 20z" fill="#fff0ce" />
+                        <path d="M218 51h16" stroke="#fff" stroke-width="6" />
+                    </g>
+                </svg>
+            </section>
+
+            <div class="toolbar">
+                <div class="filters" role="group" aria-label="筛选考试">
+                    <button v-for="option in filters" :key="option.value"
+                        :aria-pressed="filter === option.value" @click="filter = option.value">
+                        {{ option.label }}
+                    </button>
+                </div>
+                <el-button link :loading="loading" aria-label="刷新考试列表" @click="loadExams">
+                    <el-icon v-if="!loading"><Refresh /></el-icon>刷新
+                </el-button>
             </div>
 
-            <p v-else-if="exams.length === 0">未查询到考试信息</p>
-
-            <ul v-else>
-                <li v-for="exam in exams" :key="exam.id">
-                    {{ exam.title }} - 答题时长 {{ exam.durationMinutes }} 分钟 考试开放日期：
-                    {{ exam.startsAt }} - {{ exam.endsAt }}
-                    <el-button v-if="exam.status === 'expired'" disabled>考试已结束</el-button>
-                    <el-button v-else-if="exam.status === 'upcoming'" disabled
-                        >考试未开始</el-button
-                    >
-                    <el-button
-                        v-else-if="exam.status === 'open'"
-                        type="primary"
-                        @click="beginExam(exam.id)"
-                        >开始考试</el-button
-                    >
+            <el-skeleton v-if="loading" class="panel" animated :rows="3" />
+            <el-empty v-else-if="errorMessage" class="panel" :description="errorMessage">
+                <el-button type="primary" @click="loadExams">重新加载</el-button>
+            </el-empty>
+            <el-empty v-else-if="!visibleExams.length" class="panel"
+                :description="exams.length ? '该分类下暂无考试' : '暂无考试安排'" />
+            <ul v-else class="list">
+                <li v-for="exam in visibleExams" :key="exam.id" class="panel exam">
+                    <div class="details">
+                        <div class="title">
+                            <h2>{{ exam.title }}</h2>
+                            <el-tag :type="examStatusMap[exam.status].type" round effect="light">
+                                {{ examStatusMap[exam.status].label }}
+                            </el-tag>
+                        </div>
+                        <div class="meta">
+                            <span><el-icon><Clock /></el-icon>答题时长 {{ exam.durationMinutes }} 分钟</span>
+                            <span v-if="exam.status === 'in_progress' && exam.deadlineAt" class="urgent">
+                                答题截止 {{ formatDateTime(exam.deadlineAt) }}
+                            </span>
+                            <span v-if="exam.status === 'submitted' && exam.submittedAt">
+                                交卷时间 {{ formatDateTime(exam.submittedAt) }}
+                            </span>
+                        </div>
+                        <div class="dates">
+                            <span><el-icon><Calendar /></el-icon>开放时间</span>
+                            <div class="range">
+                                <time :datetime="exam.startsAt">{{ formatDateTime(exam.startsAt) }}</time>
+                                <span>至</span>
+                                <time :datetime="exam.endsAt">{{ formatDateTime(exam.endsAt) }}</time>
+                            </div>
+                        </div>
+                    </div>
+                    <el-button v-if="!examStatusMap[exam.status].disabled" class="action"
+                        size="large" :type="examStatusMap[exam.status].type"
+                        @click="handleExamAction(exam)">
+                        {{ examStatusMap[exam.status].text }}
+                        <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+                    </el-button>
                 </li>
             </ul>
-        </div>
+        </main>
     </div>
 </template>
 
@@ -48,29 +98,107 @@
 import { currentExamQuestions } from '@/stores/currentExam';
 import { getUserInfo } from '@/stores/userInfo';
 import { ElMessage } from 'element-plus';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
 const studentName = ref('');
 
+// 考试状态
+type ExamStatus =
+    | 'upcoming'
+    | 'open'
+    | 'in_progress'
+    | 'pending_submit'
+    | 'submitted'
+    | 'unsubmitted'
+    | 'absent';
+
+// 考试信息
 type Exam = {
     id: number;
     title: string;
     startsAt: string;
     endsAt: string;
     durationMinutes: number;
-    status: 'expired' | 'upcoming' | 'open';
+    attemptId: number | null;
+    deadlineAt: string | null;
+    submittedAt: string | null;
+    status: ExamStatus;
 };
 
-type examData = {
-    examId: any;
-    attemptedId: any;
-    deadlineAt: any;
-    questions: any;
-};
+// 考试状态对应的按钮配置
+const examStatusMap = {
+    upcoming: {
+        label: '未开始',
+        text: '考试未开始',
+        type: 'info',
+        disabled: true,
+    },
+    open: {
+        label: '可开考',
+        text: '开始考试',
+        type: 'primary',
+        disabled: false,
+    },
+    in_progress: {
+        label: '答题中',
+        text: '继续考试',
+        type: 'warning',
+        disabled: false,
+    },
+    pending_submit: {
+        label: '待交卷',
+        text: '重新交卷',
+        type: 'danger',
+        disabled: false,
+    },
+    submitted: {
+        label: '已交卷',
+        text: '已交卷',
+        type: 'success',
+        disabled: true,
+    },
+    unsubmitted: {
+        label: '未交卷',
+        text: '未交卷',
+        type: 'danger',
+        disabled: true,
+    },
+    absent: {
+        label: '缺考',
+        text: '缺考',
+        type: 'info',
+        disabled: true,
+    },
+} as const;
 
 const exams = ref<Exam[]>([]);
+const filters = [
+    { value: 'all', label: '全部' },
+    { value: 'actionable', label: '待处理' },
+    { value: 'upcoming', label: '未开始' },
+    { value: 'finished', label: '已结束' },
+] as const;
+
+const filter = ref<(typeof filters)[number]['value']>('all');
+const actionableCount = computed(() =>
+    exams.value.filter(exam => !examStatusMap[exam.status].disabled).length,
+);
+
+const visibleExams = computed(() => exams.value.filter(exam => {
+    switch (filter.value) {
+        case 'actionable':
+            return !examStatusMap[exam.status].disabled;
+        case 'upcoming':
+            return exam.status === 'upcoming';
+        case 'finished':
+            return ['submitted', 'unsubmitted', 'absent'].includes(exam.status);
+        default:
+            return true;
+    }
+}));
+
 const loading = ref(true);
 const errorMessage = ref('');
 
@@ -140,6 +268,8 @@ function beginExam(examId: number) {
                     examId,
                     attemptId: data.attemptId,
                     deadlineAt: data.deadlineAt,
+                    submitDeadlineAt: data.submitDeadlineAt,
+                    submitOnly: false,
                     questions: data.questions,
                 };
                 void router.push({
@@ -154,33 +284,176 @@ function beginExam(examId: number) {
 
     xhr.send();
 }
+
+// 处理考试按钮点击事件
+function handleExamAction(exam: Exam) {
+    switch (exam.status) {
+        case 'open':
+            beginExam(exam.id);
+            break;
+
+        case 'in_progress':
+        case 'pending_submit':
+            // 恢复已有答卷
+            currentExamQuestions.value = null;
+
+            void router.push({
+                name: 'ExamTaking',
+                params: {
+                    examId: exam.id,
+                },
+            });
+            break;
+
+        default:
+            break;
+    }
+}
+
+// 格式化日期时间
+function formatDateTime(dateStr: string) {
+    const date = new Date(dateStr);
+
+    if (Number.isNaN(date.getTime())) return '无效时间';
+
+    // 不足两位数字时补零
+    const pad = (num: number) => String(num).padStart(2, '0');
+
+    const year = date.getFullYear();
+    const month = pad(date.getMonth() + 1);
+    const day = pad(date.getDate());
+    const hour = pad(date.getHours());
+    const minute = pad(date.getMinutes());
+    const second = pad(date.getSeconds());
+
+    return `${year}年${month}月${day}日${hour}时${minute}分${second}秒`;
+}
 </script>
 
 <style scoped>
-.page-header {
+:global(#app:has(.exam-page)) {
+    max-width: none;
+    padding: 0;
+}
+
+.exam-page {
+    min-height: 100dvh;
+    color: #192940;
+    background: #f4f7fc;
+    --el-color-primary: #315fd6;
+    --el-color-warning: #ae600b;
+    --el-color-danger: #c03442;
+    --el-color-success: #167452;
+    --el-color-info: #54647c;
+}
+
+.wrap {
+    width: min(1040px, 92%);
+    margin: auto;
+}
+
+.topbar {
     position: sticky;
     top: 0;
     z-index: 10;
-    padding: 12px 24px;
-    background: var(--el-bg-color);
+    background: white;
+    border-bottom: 1px solid #e3e9f2;
 }
 
-.page {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-}
-
-.content {
-    flex: 1;
+.nav, .brand, .account, .toolbar, .filters, .exam, .title, .meta, .dates, .range,
+.meta span, .dates > span {
     display: flex;
     align-items: center;
-    justify-content: center;
-    flex-direction: column;
+    gap: 10px;
 }
 
-.page-header :deep(.el-page-header__back),
-.page-header :deep(.el-page-header__left > .el-divider--vertical) {
-    display: none;
+.nav, .toolbar, .exam {
+    justify-content: space-between;
+}
+
+.nav { height: 68px; }
+.brand { color: #244ba9; font-size: 21px; font-weight: 750; }
+.brand .el-icon { font-size: 26px; }
+.account { font-size: 14px; min-width: 0; }
+.account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account .el-button { border-left: 1px solid #dce3ed; border-radius: 0; }
+.content { padding: 30px 0 60px; }
+
+.hero {
+    position: relative;
+    overflow: hidden;
+    padding: 34px 40px;
+    border-radius: 18px;
+    background: linear-gradient(110deg, #2049ae, #426fe2 68%, #608afa);
+    color: white;
+}
+
+.hero h1 { font-size: 30px; font-weight: 700; }
+.hero p { margin-top: 6px; color: #eef4ff; }
+.art { position: absolute; height: 100%; bottom: 0; right: 4%; }
+
+.toolbar {
+    margin: 22px 0 18px;
+    border-bottom: 1px solid #dbe3ee;
+}
+
+.filters { gap: 26px; }
+.filters button {
+    cursor: pointer;
+    color: #57677f;
+    background: transparent;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    padding: 12px 2px;
+    font: inherit;
+}
+
+.filters button:hover, .filters button[aria-pressed="true"] {
+    color: #2453c7;
+    border-color: currentColor;
+}
+
+.toolbar .el-icon { margin-right: 5px; }
+.list { list-style: none; padding: 0; display: grid; gap: 16px; }
+
+.panel {
+    background: white;
+    border: 1px solid #e1e8f3;
+    border-radius: 14px;
+    padding: 24px 28px;
+    box-shadow: 0 3px 12px #24407507;
+}
+
+.details { min-width: 0; }
+.title, .meta, .dates, .range { flex-wrap: wrap; }
+.title h2 { font-size: 19px; font-weight: 650; overflow-wrap: anywhere; }
+.meta, .dates { margin-top: 10px; color: #53637a; font-size: 14px; }
+.meta { column-gap: 22px; }
+.meta .urgent { color: #994c07; font-weight: 600; }
+.meta .el-icon, .dates .el-icon { color: #6480a8; font-size: 16px; }
+.range { font-variant-numeric: tabular-nums; gap: 8px; }
+.range span { color: #76869e; }
+.action { min-width: 128px; border-radius: 9px; }
+
+@media (max-width: 800px) {
+    .exam { flex-direction: column; align-items: stretch; gap: 18px; }
+    .action { align-self: flex-start; }
+}
+
+@media (max-width: 600px) {
+    .nav { height: 58px; }
+    .brand { font-size: 18px; gap: 5px; }
+    .content { padding-top: 16px; }
+    .hero { padding: 22px 18px; }
+    .hero h1 { font-size: 24px; }
+    .hero p { font-size: 13px; }
+    .art { width: 36%; height: auto; right: 0; }
+    .toolbar { margin: 12px 0; }
+    .filters { gap: 12px; font-size: 14px; }
+    .panel { padding: 18px; }
+    .title h2 { font-size: 17px; }
+    .dates, .range { align-items: flex-start; flex-direction: column; gap: 3px; }
+    .range { padding-left: 26px; }
+    .action { width: 100%; }
 }
 </style>

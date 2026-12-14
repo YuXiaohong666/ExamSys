@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 
 export const getUserInfo = ref<{
-    account: number;
-    name: number;
+    account: string;
+    name: string;
 } | null>(null);
