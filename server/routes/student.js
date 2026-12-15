@@ -1,4 +1,4 @@
-var express = require("express");
+const express = require("express");
 const bcrypt = require("bcryptjs");
 const { findByAccount } = require("../repositories/studentRepository");
 const {
@@ -9,7 +9,7 @@ const {
 } = require("../repositories/examRepository");
 const { submitAttempt } = require("../repositories/answerRepository");
 const { getResultForStudent } = require("../repositories/resultRepository");
-var router = express.Router();
+const router = express.Router();
 
 /* GET users listing. */
 router.get("/", function (req, res, next) {
@@ -62,7 +62,7 @@ router.post("/logout", (req, res, next) => {
     req.session.destroy((error) => {
         if (error) return next(error);
 
-        res.clearCookie("exemsys.sid", { path: "/" });
+        res.clearCookie("examsys.student.sid", { path: "/api/student" });
         return res.status(204).end();
     });
 });
